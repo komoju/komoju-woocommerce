@@ -83,7 +83,10 @@ You can visit our [Help Center Page](https://help.komoju.com/hc/en-us) or inquir
 
 = 3.3.5 =
 
-Improved payment notification and connection validation.
+* Security: Strengthened payment notification authentication and restricted updates to orders using KOMOJU payment methods.
+* Important: Payment notifications require a configured Webhook Secret Token. If a warning appears under WooCommerce > Settings > KOMOJU, connect your account or configure the token under API settings. Correctly configured stores need no action.
+* Improved account-connection validation and added Japanese translations for the configuration warning.
+* Developer note: Webhook signatures are now required in development environments too.
 
 = 3.3.4 =
 
