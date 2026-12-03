@@ -228,7 +228,7 @@ describe('KOMOJU for WooCommerce: Webhook authentication', () => {
         expect(nonce).to.be.a('string').and.not.be.empty;
         cy.clearAllCookies();
         readOptions().then(before => {
-          postSetup({ secret_key: '', nonce: 'wrong' }).then(response => {
+          postSetup({ ...credentials, nonce: 'wrong' }).then(response => {
             expect(response.status).to.equal(422);
             expect(response.body).to.include('Invalid nonce. Please try again.');
           });
@@ -247,17 +247,16 @@ describe('KOMOJU for WooCommerce: Webhook authentication', () => {
 
     const nonce = 'cypress_reconnect_nonce';
     setOptions({ komoju_woocommerce_nonce: nonce });
+    const { secret_key, ...withoutSecretKey } = credentials;
     const { publishable_key, ...withoutPublishableKey } = credentials;
     const { webhook_secret, ...withoutWebhookSecret } = credentials;
     const invalidCredentials = [
       { secret_key: '', publishable_key: '', webhook_secret: '' },
       withoutPublishableKey,
       withoutWebhookSecret,
-      { ...credentials, secret_key: 'invalid' },
-      { ...credentials, secret_key: 'sk_test_' },
-      { ...credentials, secret_key: `${credentials.secret_key} ` },
-      { ...credentials, publishable_key: 'invalid' },
-      { ...credentials, publishable_key: 'pk_test_' },
+      { ...credentials, secret_key: '' },
+      { ...credentials, secret_key: ' \t ' },
+      { ...credentials, publishable_key: '' },
       { ...credentials, publishable_key: ' ' },
       { ...credentials, webhook_secret: '' },
       { ...credentials, webhook_secret: ' \t ' },
@@ -266,6 +265,9 @@ describe('KOMOJU for WooCommerce: Webhook authentication', () => {
       { ...credentials, webhook_secret: ['invalid'] },
     ];
     readOptions().then(before => {
+      // Without secret_key, the endpoint routes the request through webhook authentication.
+      postSetup({ ...withoutSecretKey, merchant_name: 'Other merchant', nonce }).its('status').should('eq', 401);
+      readOptions().should('deep.equal', before);
       invalidCredentials.forEach(body => {
         postSetup({ ...body, merchant_name: 'Other merchant', nonce }).its('status').should('eq', 422);
         readOptions().should('deep.equal', before);
@@ -274,8 +276,8 @@ describe('KOMOJU for WooCommerce: Webhook authentication', () => {
 
     const replacement = {
       ...credentials,
-      secret_key: 'sk_test_fedcba9876543210fedcba9876543210',
-      publishable_key: 'pk_test_fedcba9876543210fedcba9876543210',
+      secret_key: 'legacy-secret-key+/=',
+      publishable_key: 'legacy-publishable-key+/=',
       webhook_secret: 'replacement_webhook_secret',
     };
     postSetup({ ...replacement, nonce }).then(expectRedirect);
@@ -283,7 +285,7 @@ describe('KOMOJU for WooCommerce: Webhook authentication', () => {
     cy.signinToWordpress();
     cy.visit('/wp-admin/admin.php?page=wc-settings&tab=komoju_settings&section=api_settings');
     cy.get('#komoju_woocommerce_secret_key').should('have.value', '')
-      .and('have.attr', 'placeholder', 'sk_test_••••••••••••••••');
+      .and('have.attr', 'placeholder', '••••••••••••••••');
     cy.get('#komoju_woocommerce_webhook_secret').should('have.value', '')
       .and('have.attr', 'placeholder', '••••••••••••••••');
   });

@@ -287,7 +287,7 @@ $valid_setup = [
 ];
 $handler = new WC_Gateway_Komoju_IPN_Handler(null);
 foreach (['secret_key', 'publishable_key', 'webhook_secret'] as $field) {
-    foreach ([null, '', ' ', "\t\n", [], false] as $value) {
+    foreach ([null, '', ' ', "\t\n", [], false, true, 0, 123] as $value) {
         $options      = ['komoju_woocommerce_nonce' => 'setup_nonce', 'komoju_woocommerce_secret_key' => 'sk_test_existing'];
         $before       = $options;
         $post         = $valid_setup;
@@ -303,21 +303,20 @@ foreach (['secret_key', 'publishable_key', 'webhook_secret'] as $field) {
     }
 }
 foreach (['secret_key', 'publishable_key'] as $field) {
-    foreach (['invalid', 'sk_test_wrong_prefix_for_public', "pk_test_value\n"] as $value) {
-        if ($field === 'secret_key' && $value === 'sk_test_wrong_prefix_for_public') {
-            $value = 'pk_test_wrongprefix';
-        }
+    foreach (['legacy-key', 'custom_key+/=', " pk_live_value\n", "quote'and\\slash"] as $value) {
         $options      = ['komoju_woocommerce_nonce' => 'setup_nonce'];
-        $before       = $options;
         $post         = $valid_setup;
-        $post[$field] = $value;
-        $code         = null;
+        $post[$field] = addslashes($value);
+        $redirected   = false;
         try {
             $handler->quick_setup($post);
-        } catch (RuntimeException $e) {
-            $code = $e->getCode();
+        } catch (Setup_Redirect $e) {
+            $redirected = $e->getMessage() === '/wp-admin/admin.php?page=wc-settings&tab=komoju_settings';
         }
-        check('malformed ' . $field . ' returns 422 without writes', [$code, $options], [422, $before]);
+        check('nonstandard ' . $field . ' connects successfully', $redirected, true);
+        check('nonstandard ' . $field . ' is preserved unchanged', get_option('komoju_woocommerce_' . $field), $value);
+        check('nonstandard key setup retains webhook secret', get_option('komoju_woocommerce_webhook_secret'), $valid_setup['webhook_secret']);
+        check('nonstandard key setup consumes nonce', get_option('komoju_woocommerce_nonce'), false);
     }
 }
 $options    = ['komoju_woocommerce_nonce' => 'setup_nonce'];

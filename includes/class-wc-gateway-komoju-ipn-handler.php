@@ -116,12 +116,6 @@ class WC_Gateway_Komoju_IPN_Handler extends WC_Gateway_Komoju_Response
             }
             $credentials[$field] = $value;
         }
-        if (!preg_match('/^sk_(live|test)_[A-Za-z0-9]+$/D', $credentials['secret_key'])
-            || !preg_match('/^pk_(live|test)_[A-Za-z0-9]+$/D', $credentials['publishable_key'])) {
-            wp_die('Invalid KOMOJU credentials. Please reconnect.', 'KOMOJU quick setup', ['response' => 422]);
-
-            return;
-        }
 
         $new_merchant = isset($post['merchant_name']) ? $post['merchant_name'] : '';
         $old_merchant = get_option('komoju_woocommerce_connected_merchant_name');
