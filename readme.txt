@@ -325,3 +325,8 @@ Fix issue preventing coupon discounts from being applied at checkout.
 
 = 1.0 =
 Initial release for the Wordpress store.
+
+== Upgrade Notice ==
+
+= 3.3.5 =
+Security update. Payment notifications require a configured Webhook Secret Token. If a warning appears under WooCommerce > Settings > KOMOJU, connect your account or configure the token under API settings. Correctly configured stores need no action.
