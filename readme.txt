@@ -81,6 +81,10 @@ You can visit our [Help Center Page](https://help.komoju.com/hc/en-us) or inquir
 
 == Changelog ==
 
+= Unreleased =
+
+Improved payment notification and connection validation.
+
 = 3.3.4 =
 
 Fixed an issue specifically on MySQL/MariaDB environments where order statuses were incorrectly updated when multiple webhooks were received

@@ -157,11 +157,12 @@ class WC_Gateway_Komoju
 class Fake_Async_Order
 {
     public $id;
-    public $status       = 'pending';
-    public $notes        = [];
-    public $transactions = [];
-    public $meta         = ['komoju_session_id' => 'session_current'];
-    public $fail         = false;
+    public $status         = 'pending';
+    public $notes          = [];
+    public $transactions   = [];
+    public $meta           = ['komoju_session_id' => 'session_current'];
+    public $fail           = false;
+    public $payment_method = 'komoju';
 
     public function __construct($id)
     {
@@ -171,6 +172,11 @@ class Fake_Async_Order
     public function get_id()
     {
         return $this->id;
+    }
+
+    public function get_payment_method()
+    {
+        return $this->payment_method;
     }
 
     public function is_paid()
@@ -382,6 +388,35 @@ $wpdb->result   = null;
 $orders[55]     = new Fake_Async_Order(55);
 run_worker(55);
 check('a connection not identified as MySQL uses original completion', $orders[55]->transactions, ['payment_55']);
+
+// Ownership must be checked after reloading the order, before any writes.
+$orders[56]     = new Fake_Async_Order(56);
+$wpdb->is_mysql = true;
+$wpdb->result   = '1';
+$after_lock     = function () use (&$orders) { $orders[56]->payment_method = 'bacs'; };
+$handler->valid_response(event_for(56));
+check('webhook leaves a changed gateway untouched after lock acquisition', [$orders[56]->meta, $orders[56]->notes, $orders[56]->transactions], [['komoju_session_id' => 'session_current'], [], []]);
+
+foreach ([new wpdb(), new Unknown_DB_Adapter()] as $driver) {
+    $wpdb       = $driver;
+    $orders[57] = new Fake_Async_Order(57);
+    $async      = true;
+    $retries    = [];
+    $handler->valid_response(event_for(57));
+    check('owned capture queues completion with ' . get_class($driver), count($retries), 1);
+    $orders[57]->payment_method = 'bacs';
+    $before                     = clone $orders[57];
+    foreach ($retries as [$hook, $args, $group]) {
+        do_action($hook, ...$args);
+    }
+    check('queued completion respects changed gateway with ' . get_class($driver), $orders[57] == $before, true);
+}
+
+$wpdb       = new wpdb();
+$orders[58] = new Fake_Async_Order(58);
+$after_lock = function () use (&$orders) { $orders[58]->payment_method = 'cod'; };
+run_worker(58);
+check('worker rechecks ownership after lock acquisition', [$orders[58]->notes, $orders[58]->transactions], [[], []]);
 
 printf("\n%s\n", $fails ? "FAILED ($fails)" : 'OK');
 exit($fails ? 1 : 0);

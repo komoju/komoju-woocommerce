@@ -150,6 +150,13 @@ abstract class WC_Gateway_Komoju_Response
         }
     }
 
+    protected static function is_komoju_order($order)
+    {
+        $method = $order->get_payment_method();
+
+        return $method === 'komoju' || (strpos($method, 'komoju_') === 0 && strlen($method) > 7);
+    }
+
     /**
      * Complete order, add transaction ID and note
      *
@@ -194,6 +201,10 @@ abstract class WC_Gateway_Komoju_Response
 
     protected static function do_payment_complete($order, $note, $txn_id)
     {
+        if (!self::is_komoju_order($order)) {
+            return;
+        }
+
         $order->add_order_note($note);
         $order->payment_complete($txn_id);
     }

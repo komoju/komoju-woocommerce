@@ -1,25 +1,7 @@
 /// <reference types="cypress" />
 
-/**
- * KOMOJU expiry must cancel the WooCommerce order.
- *
- * Regression guard for 3.2.6 (PR #166), where these handlers became no-ops.
- * Unit coverage lives in tests/php/ipn-cancellation-test.php; this spec adds
- * HMAC handling, order lookup and real update_status() side effects.
- *
- * Cancellation only fires when the webhook matches the order's current payment
- * attempt, so these tests run a real konbini checkout to get a genuine
- * komoju_session_id.
- */
+/** Expiry and cancellation must only affect the order's current payment attempt. */
 describe("KOMOJU for WooCommerce: Expired webhook", () => {
-  const webhookHeaders = {
-    "X-Komoju-ID": "dummy",
-    "X-Komoju-Signature": "dummy",
-    "X-Komoju-Event": "payment.expired",
-    "User-Agent": "Komoju-Webhook",
-    "Content-Type": "application/json",
-  };
-
   // `session` ties the event to the order's current attempt;
   // `external_order_num` is how the handler finds the order.
   const expiredPayload = (orderId, sessionId, overrides = {}) => ({
@@ -62,58 +44,15 @@ describe("KOMOJU for WooCommerce: Expired webhook", () => {
     reason: null,
   });
 
-  const postWebhook = (body, event = "payment.expired") =>
-    cy.request({
-      method: "POST",
-      url: "http://localhost:8000/?wc-api=WC_Gateway_Komoju",
-      headers: { ...webhookHeaders, "X-Komoju-Event": event },
-      body,
-    });
-
-  /**
-   * Place a real konbini order and yield { orderId, sessionId }.
-   *
-   * KOMOJU redirects to /sessions/<id>, which is the id stored on the order
-   * as komoju_session_id.
-   */
   const placeKonbiniOrder = () => {
-    cy.setupKomoju(['konbini']);
-    cy.setCurrency('JPY');
-    cy.clickPaymentTab();
-    cy.enablePaymentGateway('komoju_konbini');
-    cy.goToStore();
-    cy.addItemAndProceedToCheckout();
-    cy.fillInAddress();
-
-    cy.get('label[for="radio-control-wc-payment-method-options-komoju_konbini"]').click();
-    cy.get('komoju-fields[payment-type="konbini"] iframe').iframe().find('#kb-name').should('exist');
-    cy.get('komoju-fields[payment-type="konbini"] iframe').iframe().find('#kb-name').type('Test Test');
-    cy.get('komoju-fields[payment-type="konbini"] iframe').iframe().find('#kb-email').type('test@example.com');
-    cy.get('komoju-fields[payment-type="konbini"] iframe').iframe().find('[value="family-mart"]').click();
-
-    cy.contains('button', 'Place Order').click({ force: true });
-    cy.get('.blockUI,.blockOverlay').should('not.exist');
-
-    // Reaching KOMOJU can be slow.
-    cy.contains('How to make a payment at Family Mart', { matchCase: false, timeout: 20000 })
-      .should('be.visible');
-
-    return cy.location('pathname').then((pathname) => {
-      const sessionId = pathname.split('/sessions/')[1].split('/')[0];
-      expect(sessionId, 'session id from KOMOJU redirect').to.be.a('string').and.not.be.empty;
-
-      cy.contains('Return to').click();
-      cy.contains('Thank you. Your order has been received.').should('be.visible');
-
-      // The test site uses plain permalinks, so the order id is in the query
-      // string rather than the path. Both forms are matched.
-      return cy.url().then((url) => {
-        const match = url.match(/order-received[=/](\d+)/);
-        expect(match, `order id in ${url}`).to.not.be.null;
-
-        return { orderId: match[1], sessionId };
-      });
-    });
+    const sessionId = 'session_expiry_test';
+    return cy.task('wordpressFixture', {
+      action: 'createOrder',
+      gateway: 'komoju_konbini',
+      sessionId,
+      currency: 'JPY',
+      total: 1200,
+    }, { log: false }).then(orderId => ({ orderId, sessionId }));
   };
 
   beforeEach(() => {
@@ -121,12 +60,13 @@ describe("KOMOJU for WooCommerce: Expired webhook", () => {
     cy.signinToWordpress().then(() => {
       cy.installWooCommerce();
       cy.installKomoju();
+      cy.configureKomojuWebhooks();
     });
   });
 
   it("cancels a pending order when its payment expires", () => {
     placeKonbiniOrder().then(({ orderId, sessionId }) => {
-      postWebhook(expiredPayload(orderId, sessionId));
+      cy.postKomojuWebhook(expiredPayload(orderId, sessionId)).its('status').should('eq', 200);
 
       cy.visit(`/wp-admin/post.php?post=${orderId}&action=edit`);
       cy.get('#order_status').should('have.value', 'wc-cancelled');
@@ -139,7 +79,7 @@ describe("KOMOJU for WooCommerce: Expired webhook", () => {
       const body = expiredPayload(orderId, sessionId, { status: 'cancelled' });
       body.type = 'payment.cancelled';
 
-      postWebhook(body, 'payment.cancelled');
+      cy.postKomojuWebhook(body).its('status').should('eq', 200);
 
       cy.visit(`/wp-admin/post.php?post=${orderId}&action=edit`);
       cy.get('#order_status').should('have.value', 'wc-cancelled');
@@ -148,10 +88,8 @@ describe("KOMOJU for WooCommerce: Expired webhook", () => {
   });
 
   it("ignores an expiry from a superseded payment attempt", () => {
-    // The retry flow PR #166 fixed: an abandoned earlier attempt must not
-    // cancel an order whose customer has since started a new payment.
     placeKonbiniOrder().then(({ orderId, sessionId }) => {
-      postWebhook(expiredPayload(orderId, `${sessionId}_stale`));
+      cy.postKomojuWebhook(expiredPayload(orderId, `${sessionId}_stale`)).its('status').should('eq', 200);
 
       cy.visit(`/wp-admin/post.php?post=${orderId}&action=edit`);
       cy.get('#order_status').should('not.have.value', 'wc-cancelled');

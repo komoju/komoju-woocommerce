@@ -6,12 +6,12 @@ describe("KOMOJU for WooCommerce: Webhook replay protection", () => {
     cy.signinToWordpress().then(() => {
       cy.installWooCommerce();
       cy.installKomoju();
+      cy.configureKomojuWebhooks();
     });
   });
 
   it("processes a webhook event only once and ignores duplicates", () => {
-    cy.setCurrency('USD');
-    cy.createOrder().then(orderId => {
+    cy.createOrder({ gateway: 'komoju_credit_card' }).then(orderId => {
       const webhookBody = {
         id: "evt_replay_test",
         type: "payment.refunded",
@@ -67,38 +67,20 @@ describe("KOMOJU for WooCommerce: Webhook replay protection", () => {
         reason: null,
       };
 
-      const webhookHeaders = {
-        "X-Komoju-ID": "dummy",
-        "X-Komoju-Signature": "dummy",
-        "X-Komoju-Event": "payment.refunded",
-        "User-Agent": "Komoju-Webhook",
-        "Content-Type": "application/json",
-      };
-
       // Send the webhook the first time — should process
-      cy.request({
-        method: "POST",
-        url: "http://localhost:8000/?wc-api=WC_Gateway_Komoju",
-        headers: webhookHeaders,
-        body: webhookBody,
-      });
+      cy.postKomojuWebhook(webhookBody).its('status').should('eq', 200);
 
       // Verify the order was refunded
       cy.visit(`/wp-admin/post.php?post=${orderId}&action=edit`);
       cy.get('#woocommerce-order-notes').should('include.text', 'Payment refunded via IPN.');
-      cy.get('#woocommerce-order-notes').should('include.text', 'Order status set to refunded.');
+      cy.get('#order_status').should('have.value', 'wc-refunded');
 
       // Count the number of order notes
       cy.get('#woocommerce-order-notes .note_content').then($notes => {
         const noteCountAfterFirst = $notes.length;
 
         // Send the exact same webhook again — should be ignored (replay)
-        cy.request({
-          method: "POST",
-          url: "http://localhost:8000/?wc-api=WC_Gateway_Komoju",
-          headers: webhookHeaders,
-          body: webhookBody,
-        });
+        cy.postKomojuWebhook(webhookBody).its('status').should('eq', 200);
 
         // Reload and verify no new notes were added
         cy.reload();

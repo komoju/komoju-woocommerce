@@ -11,6 +11,9 @@ Docker, a database, or API keys:
 ```bash
 php tests/php/blocks-translation-test.php
 php tests/php/ipn-async-completion-test.php
+php tests/php/ipn-cancellation-test.php
+php tests/php/ipn-validation-test.php
+php tests/php/settings-credentials-test.php
 ```
 
 Each file is self-contained and exits non-zero on failure. CI runs every
@@ -32,6 +35,16 @@ The end-to-end tests use [cypress](https://cypress.io).
 
 The shared setup loads KOMOJU Fields from
 `https://multipay.staging.komoju-dev.com/fields.js`.
+
+Webhook fixtures sign the exact request body with a test secret; development environments use the same signature validation as other installations.
+
+The webhook specs use CLI-only fixtures in a disposable WordPress container with `WP_ENVIRONMENT_TYPE=local`. Set `CYPRESS_WORDPRESS_CONTAINER` to that container's name; fixtures change plugin settings and create test orders. From `tests/`, run:
+
+```bash
+CYPRESS_WORDPRESS_CONTAINER=wordpress-test npx cypress run --spec 'cypress/e2e/*webhook*.cy.js'
+```
+
+Use `--config baseUrl=http://localhost:8010` if the disposable site is not on the default port.
 
 These tests should work on a fresh `docker-compose up`. If your database is not fresh, you can clear it with the following commands:
 
