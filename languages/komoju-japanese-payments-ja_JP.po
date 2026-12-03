@@ -219,6 +219,10 @@ msgstr "保留中ステータスを利用する"
 msgid "Use 'on-hold' status for payments that are authorized on KOMOJU but awaiting capture. If not selected, 'payment pending' status will be used."
 msgstr "承認済みで決済を待っている状態の取引には保留中ステータスをご利用ください。指定されない場合支払い待ちステータスが適用されます。"
 
+#: class-wc-settings-page-komoju.php
+msgid "KOMOJU payment notifications cannot be processed until a Webhook Secret Token is configured. Connect your KOMOJU account or enter the token under API settings."
+msgstr "ウェブフックシークレットトークンが設定されるまで、KOMOJUの決済通知を処理できません。KOMOJUアカウントに接続するか、API設定でトークンを入力してください。"
+
 #: class-wc-gateway-komoju.php class-wc-settings-page-komoju.php
 msgid "Test Mode Active"
 msgstr "テストモード有効"

@@ -102,6 +102,43 @@ Cypress.Commands.add('installKomoju', () => {
   });
 });
 
+Cypress.Commands.add('postKomojuWebhook', (body, options = {}) => {
+  const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+  const secret = options.secret === undefined ? 'test_webhook_secret' : options.secret;
+  const signature = options.signature === undefined
+    ? cy.task('signKomojuWebhook', { body: rawBody, secret }, { log: false })
+    : cy.wrap(options.signature, { log: false });
+
+  return signature.then(value => {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Komoju-Event': JSON.parse(rawBody).type,
+      'User-Agent': 'Komoju-Webhook',
+    };
+    if (value !== null) headers['X-Komoju-Signature'] = value;
+
+    return cy.request({
+      method: 'POST',
+      url: '/?wc-api=WC_Gateway_Komoju',
+      headers,
+      body: rawBody,
+      failOnStatusCode: false,
+      log: false,
+    });
+  });
+});
+
+Cypress.Commands.add('configureKomojuWebhooks', () => {
+  return cy.task('wordpressFixture', {
+    action: 'setOptions',
+    options: {
+      komoju_woocommerce_webhook_secret: 'test_webhook_secret',
+      komoju_woocommerce_invoice_prefix: 'WC-',
+      komoju_woocommerce_ipn_async: 'no',
+    },
+  }, { log: false });
+});
+
 // Persist credentials via the quick-setup POST rather than the settings form:
 // the write-only key fields don't reliably mark the form dirty, so the form's
 // "Save changes" button may stay disabled. The POST writes the options directly
@@ -113,17 +150,21 @@ Cypress.Commands.add('saveKomojuCredentials', (
   if (!secretKey) {
     throw new Error('Cypress.env("KOMOJU_SECRET_KEY") is empty. Provide a valid sk_test_... key.');
   }
+  if (!publishableKey) {
+    throw new Error('Cypress.env("KOMOJU_PUBLISHABLE_KEY") is empty. Provide a valid pk_test_... key.');
+  }
 
   cy.visit('/wp-admin/admin.php?page=wc-settings&tab=komoju_settings');
   cy.get('a.komoju-setup').invoke('attr', 'href').then((href) => {
-    const nonce = new URL(href, 'http://localhost:8000').searchParams.get('nonce');
+    const nonce = new URL(href, Cypress.config('baseUrl')).searchParams.get('nonce');
     cy.request({
       method: 'POST',
       url: '/?wc-api=WC_Gateway_Komoju',
       form: true,
+      log: false,
       body: {
         secret_key: secretKey,
-        publishable_key: publishableKey || '',
+        publishable_key: publishableKey,
         webhook_secret: 'test_webhook_secret',
         merchant_name: 'Cypress Test Merchant',
         nonce,
@@ -221,17 +262,11 @@ Cypress.Commands.add('iframe', { prevSubject: 'element' }, ($iframe) => {
     .then(cy.wrap)
 })
 
-Cypress.Commands.add('createOrder', () => {
-  cy.visit('/wp-admin/post-new.php?post_type=shop_order');
-  cy.get('.button.add-line-item').click();
-  cy.get('.button.add-order-item').click();
-  cy.get('.wc-backbone-modal-main .select2-selection.select2-selection--single').click();
-  cy.get('.select2-search--dropdown .select2-search__field').type('sticker');
-  cy.get('.select2-results__option--highlighted').click();
-  cy.get('#btn-ok').click();
-  cy.get('.calculate-action').click();
-  cy.get('.save_order').click();
-  return cy.get('#post_ID').invoke('val');
+Cypress.Commands.add('createOrder', ({ gateway = '' } = {}) => {
+  return cy.task('wordpressFixture', {
+    action: 'createOrder',
+    gateway,
+  }, { log: false });
 });
 
 Cypress.Commands.add('addItemAndProceedToCheckout', () => {

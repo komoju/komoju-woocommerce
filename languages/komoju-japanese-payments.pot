@@ -303,6 +303,10 @@ msgid ""
 "Sign up for a developer account <a href=\"%s\">here</a>."
 msgstr ""
 
+#: class-wc-settings-page-komoju.php
+msgid "KOMOJU payment notifications cannot be processed until a Webhook Secret Token is configured. Connect your KOMOJU account or enter the token under API settings."
+msgstr ""
+
 #: class-wc-gateway-komoju.php class-wc-settings-page-komoju.php
 msgid "Test Mode Active"
 msgstr ""

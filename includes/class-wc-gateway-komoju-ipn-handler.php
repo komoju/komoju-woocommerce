@@ -98,7 +98,7 @@ class WC_Gateway_Komoju_IPN_Handler extends WC_Gateway_Komoju_Response
     public function quick_setup($post)
     {
         $saved_nonce       = get_option('komoju_woocommerce_nonce');
-        $nonce_from_komoju = $post['nonce'];
+        $nonce_from_komoju = $post['nonce'] ?? null;
 
         if ($saved_nonce === false || $saved_nonce !== $nonce_from_komoju) {
             wp_die('Invalid nonce. Please try again.', 'KOMOJU quick setup', ['response' => 422]);
@@ -106,12 +106,23 @@ class WC_Gateway_Komoju_IPN_Handler extends WC_Gateway_Komoju_Response
             return;
         }
 
+        $credentials = [];
+        foreach (['secret_key', 'publishable_key', 'webhook_secret'] as $field) {
+            $value = isset($post[$field]) && is_string($post[$field]) ? wp_unslash($post[$field]) : null;
+            if (!is_string($value) || trim($value) === '') {
+                wp_die('Incomplete KOMOJU credentials. Please reconnect.', 'KOMOJU quick setup', ['response' => 422]);
+
+                return;
+            }
+            $credentials[$field] = $value;
+        }
+
         $new_merchant = isset($post['merchant_name']) ? $post['merchant_name'] : '';
         $old_merchant = get_option('komoju_woocommerce_connected_merchant_name');
 
-        update_option('komoju_woocommerce_secret_key', $post['secret_key']);
-        update_option('komoju_woocommerce_publishable_key', $post['publishable_key']);
-        update_option('komoju_woocommerce_webhook_secret', $post['webhook_secret']);
+        update_option('komoju_woocommerce_secret_key', $credentials['secret_key']);
+        update_option('komoju_woocommerce_publishable_key', $credentials['publishable_key']);
+        update_option('komoju_woocommerce_webhook_secret', $credentials['webhook_secret']);
         delete_option('komoju_woocommerce_nonce');
 
         // Reconnecting to a different merchant invalidates any cached payment-method
@@ -153,6 +164,12 @@ class WC_Gateway_Komoju_IPN_Handler extends WC_Gateway_Komoju_Response
         }
 
         $process = function ($order) use ($webhookEvent) {
+            if (!self::is_komoju_order($order)) {
+                WC_Gateway_Komoju::log('Ignoring notification for a non-KOMOJU order.');
+
+                return;
+            }
+
             // Replay protection: skip duplicate webhook events
             $event_id = $webhookEvent->event_type() . '_' . $webhookEvent->uuid();
             if ($this->is_event_already_processed($order, $event_id)) {
@@ -210,7 +227,11 @@ class WC_Gateway_Komoju_IPN_Handler extends WC_Gateway_Komoju_Response
     {
         WC_Gateway_Komoju::log('Checking if IPN response is valid');
 
-        $isDevEnv = getenv('WORDPRESS_DEV_ENV');
+        if (!is_string($this->webhookSecretToken) || trim($this->webhookSecretToken) === '') {
+            WC_Gateway_Komoju::log('Webhook Secret Token is not configured.');
+
+            return false;
+        }
 
         $hmacHeader = isset($_SERVER['HTTP_X_KOMOJU_SIGNATURE'])
             ? sanitize_text_field(wp_unslash($_SERVER['HTTP_X_KOMOJU_SIGNATURE']))
@@ -219,11 +240,6 @@ class WC_Gateway_Komoju_IPN_Handler extends WC_Gateway_Komoju_Response
         $calcHmac = hash_hmac('sha256', $requestBody, $this->webhookSecretToken);
 
         if (!hash_equals($calcHmac, $hmacHeader)) {
-            if ($isDevEnv) {
-                WC_Gateway_Komoju::log('hmac codes (sent by Komoju / recalculated) don\'t match. Continuing the process because it\'s running in dev mode....');
-
-                return true;
-            }
             WC_Gateway_Komoju::log('hmac codes (sent by Komoju / recalculated) don\'t match. Exiting the process...');
 
             return false;

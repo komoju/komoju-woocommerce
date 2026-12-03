@@ -3,7 +3,7 @@ Contributors: degica
 Tags: woocommerce, payment-gateway, japanese-payments, konbini, paypay
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 3.3.4
+Stable tag: 3.3.5
 Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 6.0.0
@@ -80,6 +80,10 @@ You can visit our [Help Center Page](https://help.komoju.com/hc/en-us) or inquir
 3. **Real-Time Analytics & Reporting:** Track completed transactions, payout schedules, and store performance inside the KOMOJU merchant dashboard.
 
 == Changelog ==
+
+= 3.3.5 =
+
+Improved payment notification and connection validation.
 
 = 3.3.4 =
 
@@ -321,3 +325,8 @@ Fix issue preventing coupon discounts from being applied at checkout.
 
 = 1.0 =
 Initial release for the Wordpress store.
+
+== Upgrade Notice ==
+
+= 3.3.5 =
+Security update. Payment notifications require a configured Webhook Secret Token. If a warning appears under WooCommerce > Settings > KOMOJU, connect your account or configure the token under API settings. Correctly configured stores need no action.
