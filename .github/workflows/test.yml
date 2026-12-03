@@ -23,6 +23,12 @@ jobs:
           KOMOJU_SECRET_KEY: ${{ secrets.KOMOJU_SECRET_KEY }}
           KOMOJU_PUBLISHABLE_KEY: ${{ secrets.KOMOJU_PUBLISHABLE_KEY }}
         run: |
+          wordpress_container=$(docker compose ps -q web)
+          if [ -z "$wordpress_container" ]; then
+            echo "::error::WordPress test container is not running."
+            exit 1
+          fi
+          export CYPRESS_WORDPRESS_CONTAINER="$wordpress_container"
           cd tests
           npm install
           npx cypress run

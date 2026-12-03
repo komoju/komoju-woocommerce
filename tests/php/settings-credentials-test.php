@@ -146,16 +146,6 @@ function render_secret($page, $field)
 
     return ob_get_clean();
 }
-function expect_configuration_error($configured, $context)
-{
-    if ($configured) {
-        expect(WC_Admin_Settings::$errors === [], $context . ': configured credentials must save without errors');
-    } else {
-        expect(count(WC_Admin_Settings::$errors) === 1, $context . ': missing webhook secret must produce one error');
-        expect(strpos(WC_Admin_Settings::$errors[0], 'Webhook Secret Token') !== false, $context . ': error must identify the missing setting');
-        expect(strpos(WC_Admin_Settings::$errors[0], 'API settings') !== false, $context . ': error must explain how to configure it');
-    }
-}
 
 $page           = new WC_Settings_Page_Komoju();
 $webhook_option = 'komoju_woocommerce_webhook_secret';
@@ -197,7 +187,7 @@ foreach ($cases as $name => [$stored_options, $stored_legacy, $configured]) {
         $_POST                     = [];
         WC_Admin_Settings::$errors = [];
         $page->save();
-        expect_configuration_error($configured, $name . ' unchanged save');
+        expect(WC_Admin_Settings::$errors === [], $name . ': unchanged save must not report a configuration error');
     }
 
     $current_section = 'api_settings';
@@ -217,7 +207,7 @@ foreach ($cases as $name => [$stored_options, $stored_legacy, $configured]) {
         $page->save();
         expect(get_option($webhook_option) === $previous, $name . ': blank input must retain the stored value');
         expect($legacy_settings === $stored_legacy, $name . ': blank input must leave legacy credentials intact');
-        expect_configuration_error($configured, $name . ' blank save');
+        expect(WC_Admin_Settings::$errors === [], $name . ': blank retention must not report a configuration error');
     }
 
     $_POST                     = [$webhook_option => '  replacement-webhook-token  '];
@@ -225,7 +215,7 @@ foreach ($cases as $name => [$stored_options, $stored_legacy, $configured]) {
     $page->save();
     expect(get_option($webhook_option) === 'replacement-webhook-token', $name . ': replacement secret must be saved without surrounding whitespace');
     expect($legacy_settings === $stored_legacy, $name . ': replacement must leave legacy settings untouched');
-    expect_configuration_error(true, $name . ' replacement save');
+    expect(WC_Admin_Settings::$errors === [], $name . ': replacement secret must save without errors');
     expect(strpos(render_settings($page), 'komoju-webhook-secret-notice') === false, $name . ': warning must disappear after configuration');
 }
 

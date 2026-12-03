@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
  *
  * @extends     WC_Settings_Page
  *
- * @version     3.3.4
+ * @version     3.3.5
  *
  * @author      Komoju
  */
@@ -105,13 +105,6 @@ class WC_Settings_Page_Komoju extends WC_Settings_Page
     {
         $old_payment_types = get_option('komoju_woocommerce_payment_types');
         parent::save();
-
-        $webhook_secret = get_option('komoju_woocommerce_webhook_secret') ?: WC_Gateway_Komoju::get_legacy_setting('webhookSecretToken');
-        if (!is_string($webhook_secret) || trim($webhook_secret) === '') {
-            WC_Admin_Settings::add_error(
-                __('KOMOJU payment notifications cannot be processed until a Webhook Secret Token is configured. Connect your KOMOJU account or enter the token under API settings.', 'komoju-japanese-payments')
-            );
-        }
 
         $new_payment_types = get_option('komoju_woocommerce_payment_types');
 
