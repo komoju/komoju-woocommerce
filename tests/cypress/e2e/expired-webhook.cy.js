@@ -2,8 +2,8 @@
 
 /** Expiry and cancellation must only affect the order's current payment attempt. */
 describe("KOMOJU for WooCommerce: Expired webhook", () => {
-  // `session` ties the event to the order's current attempt;
-  // `external_order_num` is how the handler finds the order.
+  // `session` matches the order's komoju_session_id.
+  // `metadata.woocommerce_order_id` is the internal order ID.
   const expiredPayload = (orderId, sessionId, overrides = {}) => ({
     id: "evt_expired_test",
     type: "payment.expired",
@@ -27,7 +27,7 @@ describe("KOMOJU for WooCommerce: Expired webhook", () => {
       description: null,
       captured_at: null,
       external_order_num: `WC-${orderId}-A49R0D`,
-      metadata: { woocommerce_order_id: orderId },
+      metadata: { woocommerce_order_id: String(orderId) },
       created_at: "2023-02-17T11:57:01Z",
       amount_refunded: 0,
       locale: "ja",
