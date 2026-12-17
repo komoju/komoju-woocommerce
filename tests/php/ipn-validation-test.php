@@ -52,6 +52,24 @@ function wc_get_order($id)
 {
     return $GLOBALS['orders'][$id] ?? false;
 }
+function wc_get_orders($args)
+{
+    $key   = $args['meta_key']   ?? '';
+    $value = $args['meta_value'] ?? null;
+    $found = [];
+    foreach ($GLOBALS['orders'] as $order) {
+        if ($order->get_meta($key) === $value) {
+            $found[] = $order;
+        }
+    }
+
+    $limit = $args['limit'] ?? -1;
+    if ($limit > 0) {
+        $found = array_slice($found, 0, $limit);
+    }
+
+    return $found;
+}
 function wc_get_price_decimals()
 {
     return 2;
@@ -248,7 +266,7 @@ $_SERVER['HTTP_X_KOMOJU_SIGNATURE'] = hash_hmac('sha256', $body, 'current_secret
 check('current secret takes precedence over legacy configuration', $handler->validate_hmac($body), true);
 
 $options = [];
-$handler = new WC_Gateway_Komoju_IPN_Handler(null, 'test_webhook_secret', '', 'WC-', 'yes');
+$handler = new WC_Gateway_Komoju_IPN_Handler(null, 'test_webhook_secret', '', 'yes');
 foreach (['bacs', 'cod', 'stripe', '', 'komoju_', 'not_komoju_credit_card'] as $method) {
     foreach (['pending', 'on-hold', 'processing', 'completed', 'refunded'] as $initial_status) {
         foreach (['captured', 'authorized', 'cancelled', 'expired', 'refunded', 'unknown'] as $status) {

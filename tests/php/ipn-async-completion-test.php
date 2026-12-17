@@ -415,7 +415,7 @@ $wpdb->is_mysql = true;
 $wpdb->result   = '1';
 $after_lock     = function () use (&$orders) { $orders[56]->payment_method = 'bacs'; };
 $handler->valid_response(event_for(56));
-check('webhook leaves a changed gateway untouched after lock acquisition', [$orders[56]->meta, $orders[56]->notes, $orders[56]->transactions], [['komoju_session_id' => 'session_current'], [], []]);
+check('webhook leaves a changed gateway untouched after lock acquisition', [$orders[56]->meta, $orders[56]->notes, $orders[56]->transactions], [['komoju_session_id' => 'session_56'], [], []]);
 
 foreach ([new wpdb(), new Unknown_DB_Adapter()] as $driver) {
     $wpdb       = $driver;
