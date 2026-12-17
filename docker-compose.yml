@@ -24,13 +24,13 @@ services:
        - "8000:80"
      restart: always
      environment:
-       WORDPRESS_DEV_ENV: 1
        WORDPRESS_DEBUG: 1
        WORDPRESS_DB_HOST: db:3306
        WORDPRESS_DB_NAME: wordpress
        WORDPRESS_DB_USER: wordpress
        WORDPRESS_DB_PASSWORD: wordpress
        WORDPRESS_CONFIG_EXTRA: |
+        define( 'WP_ENVIRONMENT_TYPE', 'local' );
         define( 'WPLANG', '${WPLANG}');
         define( 'UPLOADS', '/var/www/html/wp-content/uploads' );
         define( 'WP_DEBUG_LOG', '/tmp/wp-errors.log');

@@ -1,22 +1,27 @@
-/// <reference types="cypress" />
-// ***********************************************************
-// This example plugins/index.js can be used to load plugins
-//
-// You can change the location of this file or turn off loading
-// the plugins file with the 'pluginsFile' configuration option.
-//
-// You can read more here:
-// https://on.cypress.io/plugins-guide
-// ***********************************************************
+const { execFileSync } = require('child_process');
+const { createHmac } = require('crypto');
 
-// This function is called when a project is opened or re-opened (e.g. due to
-// the project's config changing)
-
-/**
- * @type {Cypress.PluginConfig}
- */
-// eslint-disable-next-line no-unused-vars
 module.exports = (on, config) => {
-  // `on` is used to hook into various events Cypress emits
-  // `config` is the resolved Cypress config
-}
+  on('task', {
+    signKomojuWebhook({ body, secret }) {
+      return createHmac('sha256', secret).update(body, 'utf8').digest('hex');
+    },
+    wordpressFixture(input) {
+      const container = config.env.WORDPRESS_CONTAINER;
+      if (!container) {
+        throw new Error('Set CYPRESS_WORDPRESS_CONTAINER to a dedicated WordPress test container.');
+      }
+
+      const result = execFileSync('docker', [
+        'exec', '-i', container, 'php',
+        '/var/www/html/wp-content/plugins/komoju-woocommerce/tests/cypress/support/webhook-fixtures.php',
+      ], {
+        input: JSON.stringify({ ...input, baseUrl: config.baseUrl }),
+        encoding: 'utf8',
+        timeout: 15000,
+      });
+      return JSON.parse(result);
+    },
+  });
+  return config;
+};
