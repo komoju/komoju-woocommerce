@@ -1,7 +1,7 @@
 # Testing KOMOJU for WooCommerce
 
-There are two test suites: Cypress end-to-end tests, and standalone PHP unit
-tests under `tests/php/`.
+There are Cypress end-to-end tests, standalone PHP tests under `tests/php/`,
+and React component tests under `tests/js/`.
 
 ## PHP tests
 
@@ -9,6 +9,7 @@ These stub the WordPress/WooCommerce functions they need, so they run without
 Docker, a database, or API keys:
 
 ```bash
+php tests/php/fields-session-total-test.php
 php tests/php/blocks-translation-test.php
 php tests/php/ipn-async-completion-test.php
 php tests/php/ipn-cancellation-test.php
@@ -28,6 +29,19 @@ Serialization is enabled only for the core `wpdb` class with `is_mysql === true`
 custom drivers, even MySQL-backed ones, keep the original paths. These stubs do
 not prove database locking. Changes also need concurrent MySQL/MariaDB requests
 with HPOS and legacy storage, plus adapter checks that no locking SQL is issued.
+
+## Checkout component tests
+
+These run the shipped Blocks integration with real React hooks and stub only
+WooCommerce, network, and Fields boundaries. They cover amount/currency changes,
+Fields remounting, stale refresh responses, and changes during authentication.
+They do not replace browser/3DS tests.
+
+```bash
+cd tests
+CYPRESS_INSTALL_BINARY=0 npm ci
+node --test js/*.test.cjs
+```
 
 ## End-to-end tests
 

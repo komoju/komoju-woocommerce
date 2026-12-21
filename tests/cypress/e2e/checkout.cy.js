@@ -69,6 +69,35 @@ describe('KOMOJU for WooCommerce: Checkout', () => {
     cy.contains('Thank you. Your order has been received.', { timeout: 20000 }).should('be.visible');
   })
 
+  it('refreshes Fields when the checkout total increases or decreases', () => {
+    cy.setupKomoju(['credit_card']);
+    cy.clickPaymentTab();
+    cy.enablePaymentGateway('komoju_credit_card');
+    cy.goToStore();
+    cy.addItemAndProceedToCheckout();
+    const selector = 'komoju-fields[payment-type="credit_card"]';
+
+    [1, -1].forEach(delta => {
+      cy.get(selector).should($fields => expect($fields[0].session).to.exist).then($before => {
+        const previousId = $before[0].session.id;
+        cy.window().then(win => {
+          const cart = win.wp.data.select('wc/store/cart').getCartData();
+          return win.wp.data.dispatch('wc/store/cart').changeCartItemQuantity(
+            cart.items[0].key, cart.items[0].quantity + delta
+          );
+        });
+        cy.window().then(win => {
+          const total = Number(win.wp.data.select('wc/store/cart').getCartTotals().total_price);
+          cy.get(selector).should($fields => {
+            expect($fields[0]).not.to.equal($before[0]);
+            expect($fields[0].session?.id).not.to.equal(previousId);
+            expect($fields[0].session?.amount).to.equal(total);
+          });
+        });
+      });
+    });
+  });
+
   it('lets me use the specialized WebMoney gateway, despite it being unsupported by Fields', () => {
     cy.setupKomoju(['credit_card', 'konbini', 'web_money']);
     cy.clickPaymentTab();

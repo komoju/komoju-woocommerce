@@ -29,6 +29,23 @@ jobs:
       - name: Run lint
         run: ./vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist --dry-run
 
+  checkout-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Install test dependencies
+        working-directory: tests
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: npm ci
+      - name: Test checkout session lifecycle
+        run: node --test tests/js/*.test.cjs
+
   php-tests:
     runs-on: ubuntu-latest
     steps:
