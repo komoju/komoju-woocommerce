@@ -228,6 +228,7 @@ class WC_Gateway_Komoju_Single_Slug extends WC_Gateway_Komoju
             return; // Gracefully degrade: skip inline fields, fall back to redirect-based payment
         }
         $payment_type = $this->payment_method['type_slug']; ?>
+        <input type="hidden" name="komoju_fields_session_id" value="<?php echo esc_attr($checkout_session->id); ?>">
         <komoju-fields
             token name="komoju_payment_token"
             komoju-api="<?php echo esc_url(KomojuApi::endpoint()); ?>"
@@ -287,6 +288,14 @@ class WC_Gateway_Komoju_Single_Slug extends WC_Gateway_Komoju
                 $order->update_meta_data('komoju_test_mode', 'true');
             }
             $order->save();
+
+            $fields_id = isset($_POST['komoju_fields_session_id']) && is_string($_POST['komoju_fields_session_id']) ? sanitize_text_field(wp_unslash($_POST['komoju_fields_session_id'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+            $fields_session = $fields_id && ctype_alnum($fields_id) ? $this->komoju_api->session($fields_id) : null;
+            if (!isset($fields_session->amount, $fields_session->currency) || $fields_session->amount !== $session->amount || $fields_session->currency !== $session->currency) {
+                // A late order adjustment needs fresh authentication, not the old token.
+                return ['result' => 'success', 'redirect' => $session->session_url];
+            }
 
             $result = $this->komoju_api->paySession($session->id, [
                 'customer_email'  => $order->get_billing_email(),

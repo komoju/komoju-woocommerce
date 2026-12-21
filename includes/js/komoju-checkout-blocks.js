@@ -129,7 +129,8 @@ const KomojuPaymentModule = (() => {
                             type: emitResponse.responseTypes.SUCCESS,
                             meta: {
                                 paymentMethodData: {
-                                    komoju_payment_token: token.id
+                                    komoju_payment_token: token.id,
+                                    komoju_fields_session_id: fieldsSession.id
                                 },
                             },
                         };
