@@ -1,5 +1,5 @@
 const KomojuPaymentModule = (() => {
-    const { useEffect, useCallback, useRef, createElement } = window.wp.element;
+    const { useEffect, useCallback, useRef, useState, createElement } = window.wp.element;
 
     function registerPaymentMethod(paymentMethod) {
         const name = `${paymentMethod.id}`
@@ -29,9 +29,42 @@ const KomojuPaymentModule = (() => {
             descriptionDiv
         );
 
-        const KomojuComponent = ({ activePaymentMethod, emitResponse, eventRegistration }) => {
+        const KomojuComponent = ({ activePaymentMethod, emitResponse, eventRegistration, billing, checkoutStatus }) => {
             const { onPaymentSetup } = eventRegistration;
             const komojuFieldEnabledMethods = ['komoju_credit_card', 'komoju_konbini', 'komoju_bank_transfer']
+            const [session, setSession] = useState(settings.session);
+            const [generation, setGeneration] = useState(0);
+            const fieldsSession = JSON.parse(session || 'null');
+            const amount = billing?.cartTotal?.value;
+            const currency = billing?.currency?.code;
+            const calculating = checkoutStatus?.isCalculating ?? true;
+            const currentTotal = useRef({ revision: 0 });
+            const context = `${activePaymentMethod}:${amount}:${currency}:${calculating}`;
+            if (currentTotal.current.context !== context) currentTotal.current.revision++;
+            Object.assign(currentTotal.current, { amount, currency, calculating, context });
+            const matchesTotal = fieldsSession?.amount === amount && fieldsSession?.currency === currency;
+
+            useEffect(() => {
+                if (!settings.inlineFields || !komojuFieldEnabledMethods.includes(paymentMethod.id) || paymentMethod.id !== activePaymentMethod || calculating || matchesTotal) return;
+                let obsolete = false;
+                const controller = new AbortController();
+                fetch(window.komojuFieldsSession.url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                    body: new URLSearchParams({ nonce: window.komojuFieldsSession.nonce, payment_method: name }),
+                }).then(async response => {
+                    if (!response.ok) throw new Error('Unable to refresh payment fields');
+                    const result = await response.json();
+                    if (!result.success || !result.data?.id || result.data.amount !== amount || result.data.currency !== currency) {
+                        throw new Error('Checkout total changed');
+                    }
+                    if (!obsolete) setSession(JSON.stringify(result.data));
+                }).catch(() => {
+                    // Keep the old session; the submit guard below will reject it.
+                });
+                return () => { obsolete = true; controller.abort(); };
+            }, [activePaymentMethod, amount, currency, calculating, matchesTotal]);
 
             const testModeNotice = settings.testMode
                 ? createElement('p', {
@@ -52,7 +85,11 @@ const KomojuPaymentModule = (() => {
                     if (!komojuFieldEnabledMethods.includes(paymentMethod.id)) return;
                     if (!settings.inlineFields) return;
 
-                    if (!(komojuField || typeof komojuField.submit === 'function')) {
+                    const revision = currentTotal.current.revision;
+                    const matchesCurrentTotal = () => !currentTotal.current.calculating &&
+                        fieldsSession?.amount === currentTotal.current.amount && fieldsSession?.currency === currentTotal.current.currency;
+                    if (!komojuField || typeof komojuField.submit !== 'function' ||
+                        komojuField.session?.id !== fieldsSession?.id || !matchesCurrentTotal()) {
                         return {
                             type: emitResponse.responseTypes.ERROR,
                             message: 'There was an error',
@@ -64,7 +101,7 @@ const KomojuPaymentModule = (() => {
                             fields.addEventListener("komoju-invalid", reject);
                             fields.submit().then(token => {
                                 fields.removeEventListener("komoju-invalid", reject);
-                                if (token) {
+                                if (token?.id) {
                                     resolve(token);
                                 } else {
                                     reject({
@@ -84,6 +121,10 @@ const KomojuPaymentModule = (() => {
 
                     try {
                         const token = await submitFields(komojuField);
+                        if (currentTotal.current.revision !== revision || !matchesCurrentTotal() || !komojuField.isConnected) {
+                            setGeneration(value => value + 1);
+                            return { type: emitResponse.responseTypes.ERROR, message: 'Checkout total changed. Please try again.' };
+                        }
                         return {
                             type: emitResponse.responseTypes.SUCCESS,
                             meta: {
@@ -110,6 +151,9 @@ const KomojuPaymentModule = (() => {
                 };
             }, [
                 activePaymentMethod,
+                session,
+                generation,
+                onPaymentSetup,
                 emitResponse.responseTypes.ERROR,
                 emitResponse.responseTypes.SUCCESS
             ]);
@@ -117,11 +161,13 @@ const KomojuPaymentModule = (() => {
             const komojuFields = 
                 settings.inlineFields
                     ? createElement('komoju-fields', {
+                    // Fields caches tokens, so changing the session must replace the element.
+                    'key': `${fieldsSession?.id}:${generation}`,
                     'token': '',
                     'name': 'komoju_payment_token',
                     'komoju-api': settings.komojuApi,
                     'publishable-key': settings.publishableKey,
-                    'session': settings.session,
+                    'session': session,
                     'payment-type': settings.paymentType,
                     'locale': settings.locale,
                     style: { display: 'none' },

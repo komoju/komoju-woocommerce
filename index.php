@@ -217,6 +217,30 @@ function woocommerce_komoju_init()
     add_filter('woocommerce_get_settings_pages', 'woocommerce_add_komoju_settings_page');
     add_action('woocommerce_api_wc_gateway_komoju', 'woocommerce_komoju_handle_http_request');
 
+    add_action('wc_ajax_komoju_fields_session', function () {
+        check_ajax_referer('komoju_fields_session', 'nonce');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !WC()->cart || WC()->cart->is_empty()) {
+            wp_send_json_error(null, 400);
+        }
+        try {
+            WC()->cart->calculate_totals();
+            $gateways = WC()->payment_gateways()->get_available_payment_gateways();
+            $id       = isset($_POST['payment_method']) ? sanitize_text_field(wp_unslash($_POST['payment_method'])) : '';
+            $gateway  = $gateways[$id] ?? null;
+            if (!$gateway instanceof WC_Gateway_Komoju_Single_Slug || !$gateway->has_fields) {
+                wp_send_json_error(null, 400);
+            }
+            // The amount comes from the WooCommerce cart, never the request.
+            $session = $gateway->create_session_for_fields();
+            if (!$session) {
+                wp_send_json_error(null, 400);
+            }
+        } catch (Throwable $e) {
+            wp_send_json_error(null, 502);
+        }
+        wp_send_json_success($session);
+    });
+
     add_action('wp_enqueue_scripts', 'woocommerce_komoju_load_scripts');
     add_action('admin_enqueue_scripts', 'woocommerce_komoju_load_admin_assets');
     add_filter('script_loader_tag', 'woocommerce_komoju_load_script_as_module', 10, 3);

@@ -43,6 +43,11 @@ final class WC_Gateway_Komoju_Blocks extends AbstractPaymentMethodType
             true
         );
 
+        wp_localize_script('komoju-payment-blocks-integration', 'komojuFieldsSession', [
+            'url'   => WC_AJAX::get_endpoint('komoju_fields_session'),
+            'nonce' => wp_create_nonce('komoju_fields_session'),
+        ]);
+
         return ['komoju-payment-blocks-integration'];
     }
 
